@@ -1,0 +1,16 @@
+{
+  "name": "aligned-work",
+  "owner": {
+    "name": "Ankit Kumar Pandey"
+  },
+  "plugins": [
+    {
+      "name": "aligned-work",
+      "source": "./",
+      "description": "Carry user instructions into agent briefs and check the ledger before PR hand-off."
+    }
+  ],
+  "metadata": {
+    "description": "Install the aligned-work instruction ledger and Claude Code hooks."
+  }
+}
