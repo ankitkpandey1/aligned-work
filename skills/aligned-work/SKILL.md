@@ -10,13 +10,13 @@ Drift is rarely one big mistake. It is a design choice nobody authorised, a brie
 a one-minute edit sent through a builder and four review rounds, and a status reply instead of a fix.
 This skill blocks each one with a ledger and a hook.
 
-`A=${CLAUDE_PLUGIN_ROOT}/skills/aligned-work/tools/align.py` (stdlib, python3 >= 3.10)
+`A="${CLAUDE_SKILL_DIR}/tools/align.py"` (stdlib, python3 >= 3.10)
 
 ## 1. Every user message, verbatim, first
 ```bash
-python3 $A init <slug> --deadline "<their limit, their words>"   # once
-python3 $A say <slug> "<the message, typos kept>"                  # every message -> U-n
-python3 $A item <slug> U-n "<one instruction, as a checkbox>"       # each instruction in it -> I-n
+python3 "$A" init <slug> --deadline "<their limit, their words>"   # once
+python3 "$A" say <slug> "<the message, typos kept>"                  # every message -> U-n
+python3 "$A" item <slug> U-n "<one instruction, as a checkbox>"       # each instruction in it -> I-n
 ```
 - **A question with a verb is an instruction.** "can linting not include X" means put X in linting.
   If it really is a question and the answer changes what gets built, ask once, now.
@@ -26,8 +26,8 @@ python3 $A item <slug> U-n "<one instruction, as a checkbox>"       # each instr
 ## 2. Nothing nobody asked for
 Before building any file, job, rule, scope widening or "while I'm here" fix that no I-n names:
 ```bash
-python3 $A scope <slug> "<what and why>"    # then ask the user in one line
-python3 $A answer <slug> S-n yes|no U-n     # their reply, recorded
+python3 "$A" scope <slug> "<what and why>"    # then ask the user in one line
+python3 "$A" answer <slug> S-n yes|no U-n     # their reply, recorded
 ```
 The default is the smaller change. Widening a rule they asked to loosen, or splitting a check into a new
 job they asked to fold in, is scope, not judgement.
@@ -35,9 +35,9 @@ job they asked to fold in, is scope, not judgement.
 ## 3. Size picks the route
 - Under ~20 changed lines with a clear spot: the lead does it now, in this turn. No builder, no review loop.
 - Bigger: delegate, and every brief starts with the `brief` output. The hook refuses a brief without the
-  current `ALIGN-LEDGER <slug> v<hash>` line.
+  full current brief, including its instruction rows and scope decisions.
 ```bash
-python3 $A brief <slug>
+python3 "$A" brief <slug>
 ```
 
 ## 4. The deadline is part of the instruction
@@ -46,16 +46,16 @@ starts, with the cut you recommend, never after. Queue time is still time to the
 
 ## 5. Tick, then hand off
 ```bash
-python3 $A tick <slug> I-n done|miss|waived --evidence "<run id | sha | path:line | U-n>"
-python3 $A table <slug>     # show this to the user before review or QA; exit 1 = not aligned
-python3 $A gate <slug>      # the hook runs this before gh pr create / ready / --add-label
+python3 "$A" tick <slug> I-n done|miss|waived --evidence "<run id | sha | path:line | U-n>"
+python3 "$A" table <slug>     # show this to the user before review or QA; exit 1 = not aligned
+python3 "$A" gate <slug>      # the hook runs this before gh pr create / ready / --add-label
 ```
 `miss` is honest and allowed in the table, but `gate` stays red until it is fixed or the user waives it.
 A tick without evidence is refused. "Verified locally" is evidence of a local run only. Say which.
 
 ## 6. Status replies
 Answer "what is the hold-up" with the table and the next action, never with only the next action.
-After `gate` is green and the work is handed off: `python3 $A done <slug>`.
+After `gate` is green and the work is handed off: `python3 "$A" done <slug>`.
 
 ## Where this came from
 One CI session (2026-12-10). The user said "can linting not include" and got two separate jobs. They

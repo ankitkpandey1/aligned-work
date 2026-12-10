@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse guard for aligned-work. Active only while ~/.aligned-work/ACTIVE names a ledger.
-
-- Agent / SendMessage: the brief must carry the current `ALIGN-LEDGER <slug> v<hash>` line (from `align.py brief`),
-  so a delegate gets the user's words, not a paraphrase, and never a stale list.
-- Bash: handing work on (gh pr create / gh pr ready / adding a label such as review-ready) needs `align.py gate` green.
-Exit 2 blocks the call and shows the reason to the model.
-"""
+"""PreToolUse guard for the active instruction ledger in a Claude Code session."""
 
 import json
+import os
 import re
-import subprocess
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -26,29 +21,42 @@ def block(reason: str) -> None:
 
 
 def main() -> None:
-    if not align.ACTIVE.exists():
-        return
-    slug = align.ACTIVE.read_text().strip()
     event = json.load(sys.stdin)
     tool, inp = event.get("tool_name", ""), event.get("tool_input", {})
-    if tool in ("Agent", "Task", "SendMessage"):
-        text = inp.get("prompt") or inp.get("message") or ""
-        want = f"ALIGN-LEDGER {slug} v{align.version(align.fold(slug))}"
-        if want not in text:
-            block(
-                f"brief lacks `{want}`. Paste the output of `align.py brief {slug}` into it."
-            )
-    elif tool == "Bash" and HANDOFF.search(inp.get("command", "")):
-        gate = subprocess.run(
-            [sys.executable, str(TOOLS / "align.py"), "gate", slug],
-            capture_output=True,
-            text=True,
-        )
-        if gate.returncode:
-            block(
-                f"not aligned, so no hand-off yet:\n{gate.stdout}Tick each item with evidence or ask the user."
-            )
+    delegation = tool in ("Agent", "Task", "SendMessage")
+    if not delegation and not (
+        tool == "Bash" and HANDOFF.search(inp.get("command", ""))
+    ):
+        return
+
+    root = align.session_root(
+        event.get("session_id") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    )
+    active = root / "ACTIVE"
+    if not root.exists():
+        return
+    with align.locked(root):
+        if not active.exists():
+            return
+        slug = active.read_text(encoding="utf-8")
+        path = align.ledger(root, slug)
+        if not path.is_file():
+            block(f"active ledger {slug} is missing")
+        view = align.fold(path)
+        if delegation:
+            text = inp.get("prompt") or inp.get("message") or inp.get("content") or ""
+            if not isinstance(text, str) or align.brief(slug, view) not in text:
+                block(
+                    f"paste the full current output of `align.py brief {slug}` into the message"
+                )
+        else:
+            left = align.blockers(view)
+            if left:
+                block("not aligned, so no hand-off yet:\n" + "\n".join(left))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, KeyError, OSError, sqlite3.Error) as err:
+        block(f"cannot check ledger: {err}")
